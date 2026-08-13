@@ -42,7 +42,7 @@ class El {
   }
   addEventListener(ev, fn) { (this.listeners[ev] = this.listeners[ev] || []).push(fn); }
   focus() {}
-  scrollTo() {}
+  scrollTo(opts) { if (opts && opts.left !== undefined) this.scrollLeft = opts.left; }
   set textContent(v) { this._text = String(v); }
   get scrollLeft() { return this._scrollLeft || 0; }
   set scrollLeft(v) { this._scrollLeft = v; }
@@ -128,12 +128,23 @@ async function main() {
   check("layout button hidden (no layouts)", el("layoutBtn").style.display === "none");
   check("auth started on load", lightdm.in_authentication === true);
 
-  // Typing without submitting: shapes appear and the scroll-follow tween
-  // (rAF-driven, ~220ms) settles on the current scrollWidth.
+  // Enter must submit immediately - even if the greeter never emits
+  // show_prompt (nody-greeter often does not). Regression: this used to
+  // dead-end on promptReady and lock the user out.
+  const immediate = [];
+  const origRespond0 = lightdm.respond.bind(lightdm);
+  lightdm.respond = v => { immediate.push(v); };
+  keydown("777");
+  check("Enter submits without waiting for a prompt", immediate[0] === "777");
+  lightdm.respond = origRespond0;
+  await sleep(400); // let the 777 error round-trip settle
+
+  // Typing without submitting: shapes appear and the row follows via a
+  // velocity-continuous tween (280ms, rAF) that lands on scrollWidth.
   keydown("password123", "a");
   check("shapes created for typed chars", el("shapes").children.length === 11);
-  await sleep(280); // > 220ms tween duration
-  check("scroll tween reached target", el("shapes").scrollLeft === el("shapes").scrollWidth);
+  await sleep(300); // let the 280ms tween finish
+  check("scroll follows typing (tween lands on scrollWidth)", el("shapes").scrollLeft === el("shapes").scrollWidth);
 
   await sleep(200);
   const responded = [];

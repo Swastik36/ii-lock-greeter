@@ -178,6 +178,7 @@ html, body {
   overflow-x: auto;
   max-width: 100%;
   scrollbar-width: none;
+  overflow-anchor: none;
 }
 .shapes::-webkit-scrollbar { display: none; }
 .shape {
@@ -185,7 +186,7 @@ html, body {
   color: #bac9d1;
   opacity: 0;
   transform: scale(0.5);
-  animation: shape-pop 220ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+  animation: shape-pop 360ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
   animation-delay: 0ms;
 }
 .shape-leave {

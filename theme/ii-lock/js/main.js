@@ -208,9 +208,8 @@
     }
   });
 
-  // ---- shape lifecycle (enter/exit) + scroll-follow tween ----
+  // ---- shape lifecycle (enter/exit) + scroll follow ----
   let shapeEls = [];
-  let scrollTweenId = null;
 
   function prefersReducedMotion() {
     try {
@@ -221,30 +220,32 @@
     }
   }
 
-  function tweenScrollTo(el, target, duration) {
-    if (typeof requestAnimationFrame !== "function" || prefersReducedMotion()) {
-      el.scrollLeft = target;
+  let scrollAnim = null; // velocity-continuous scroll follow: {t0, dur, raf}
+  const SCROLL_DUR = 280; // ms - gentle glide; retargets continue, never restart-jerk
+
+  function scrollShapesToEnd() {
+    const target = shapesEl.scrollWidth;
+    if (prefersReducedMotion() || typeof requestAnimationFrame !== "function") {
+      shapesEl.scrollLeft = target;
       return;
     }
-    if (scrollTweenId !== null) {
-      if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(scrollTweenId);
-      scrollTweenId = null;
-    }
-    const start = el.scrollLeft;
+    const start = shapesEl.scrollLeft;
     const change = target - start;
     if (change === 0) return;
-    const startTime = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
-    const easeOutCubic = t => 1 - Math.pow(1 - t, 3);
-    function step(now) {
-      const t = Math.min(1, (now - startTime) / duration);
-      el.scrollLeft = start + change * easeOutCubic(t);
-      if (t < 1) {
-        scrollTweenId = requestAnimationFrame(step);
-      } else {
-        scrollTweenId = null;
-      }
+    const now = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
+    const elapsed = scrollAnim ? Math.min(1, (now - scrollAnim.t0) / scrollAnim.dur) : 0;
+    if (scrollAnim && scrollAnim.raf && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(scrollAnim.raf);
     }
-    scrollTweenId = requestAnimationFrame(step);
+    scrollAnim = { t0: now - elapsed * SCROLL_DUR, dur: SCROLL_DUR, raf: null };
+    const ease = t => 1 - Math.pow(1 - t, 3);
+    const step = (tNow) => {
+      const t = Math.min(1, (tNow - scrollAnim.t0) / scrollAnim.dur);
+      shapesEl.scrollLeft = start + change * ease(t);
+      if (t < 1) scrollAnim.raf = requestAnimationFrame(step);
+      else scrollAnim = null;
+    };
+    scrollAnim.raf = requestAnimationFrame(step);
   }
 
   function removeShapeWithFade(el) {
@@ -259,10 +260,10 @@
   }
 
   function clearShapes() {
-    if (scrollTweenId !== null) {
-      if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(scrollTweenId);
-      scrollTweenId = null;
+    if (scrollAnim && scrollAnim.raf && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(scrollAnim.raf);
     }
+    scrollAnim = null;
     shapesEl.scrollLeft = 0;
     const toRemove = shapeEls;
     shapeEls = [];
@@ -294,7 +295,7 @@
         shapeEls.push(s);
       }
     }
-    tweenScrollTo(shapesEl, shapesEl.scrollWidth, 220);
+    scrollShapesToEnd();
     pwPlaceholder.classList.toggle("hidden", len > 0);
   });
 
@@ -303,10 +304,6 @@
     if (!authing) {
       pendingSubmit = pwInput.value;
       beginAuth();
-      return;
-    }
-    if (!promptReady) {
-      pendingSubmit = pwInput.value;
       return;
     }
     pendingSubmit = null;
